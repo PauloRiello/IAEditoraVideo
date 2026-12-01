@@ -17,6 +17,14 @@ projeto pode escolher uma marca pronta, e a montagem aplica a identidade visual 
      sem miniaturas nem fotos de página inteira). Com a IA local instalada, ela ajuda a ordenar;
      é uma estimativa.
    - **Fontes:** os nomes citados no manual ("Tipografia: Montserrat") e os usados no próprio PDF.
+   - **Manual sem texto** (páginas exportadas como imagem, comum no Canva): com a IA local
+     instalada, ela lê as páginas como imagem e transcreve os códigos de cor e os nomes de
+     fontes. Cada código lido só entra se a cor aparecer desenhada na própria página (a amostra)
+     ou se HEX e RGB lidos concordarem; tudo fica como estimado. Sem a IA local, o programa
+     avisa e as cores são medidas nas páginas.
+   - **Sem imagem de logo no PDF**, o programa recorta o letreiro de destaque das páginas (bloco
+     de alto contraste, grande, afastado das bordas, como na capa) e grava com o fundo
+     transparente. É uma estimativa: confira o recorte ou envie o arquivo original.
 3. **Confirme:** escolha o logo (ou envie o arquivo), ajuste as cores e os papéis e salve.
 4. **Fontes:** para cada uma (títulos e legendas), **Procurar no Google Fonts**. Se estiver lá
    (gratuita, com licença que permite uso comercial), o programa pergunta antes de baixar. Se não

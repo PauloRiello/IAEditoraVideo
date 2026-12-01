@@ -12,6 +12,8 @@ import { execFileSync } from "node:child_process";
 import { pythonDoAmbiente } from "../../src/infra/caminhos.ts";
 import { iniciarServidor } from "../../src/interface/servidor.ts";
 import { Aplicacao } from "../../src/nucleo/aplicacao.ts";
+import { lerPaginasComModelo } from "../../src/nucleo/marcas.ts";
+import type { PedidoImagens, ProvedorIA } from "../../src/dominio/provedores.ts";
 import { manualDeMarca } from "./apoio/pdf.ts";
 
 const RAIZ = path.resolve(import.meta.dirname, "..", "..");
@@ -225,4 +227,25 @@ test("a ajuda da IA para escolher o logo só usa IA local (nada do manual vai pa
   } finally {
     app.encerrar();
   }
+});
+
+test("a IA local transcreve cores e fontes das páginas de um manual só de imagem", async () => {
+  const pedidos: PedidoImagens[] = [];
+  const modelo = {
+    id: "ia-local", nome: "IA local", origem: "local", capacidades: ["visao"], disponivel: async () => true,
+    descreverImagens: async (p: PedidoImagens) => {
+      pedidos.push(p);
+      return 'Aqui está: {"cores": [{"pagina": 8, "nome": "Grafite", "hex": "#262628", "rgb": "38/38/40"}], "fontes": [{"pagina": 11, "nome": "INTER", "uso": "apoio"}]}';
+    },
+  } as ProvedorIA;
+  const ler = lerPaginasComModelo(modelo);
+  const r = await ler([{ arquivo: "/p/pagina-8.png", pagina: 8 }, { arquivo: "/p/pagina-11.png", pagina: 11 }]);
+  assert.deepEqual(r.cores, [{ pagina: 8, nome: "Grafite", hex: "#262628", rgb: "38/38/40" }]);
+  assert.deepEqual(r.fontes, [{ pagina: 11, nome: "INTER", uso: "apoio" }]);
+  assert.deepEqual(pedidos[0].imagens, ["/p/pagina-8.png", "/p/pagina-11.png"]);
+  assert.match(pedidos[0].instrucao, /páginas 8 a 11/);
+  assert.match(pedidos[0].instrucao, /Não deduza cores pela aparência/);
+  // Resposta sem JSON: listas vazias, sem lançar o que não foi lido.
+  const vazio = lerPaginasComModelo({ ...modelo, descreverImagens: async () => "não sei" } as ProvedorIA);
+  assert.deepEqual(await vazio([{ arquivo: "/p/1.png", pagina: 1 }]), { cores: [], fontes: [] });
 });

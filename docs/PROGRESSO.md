@@ -563,6 +563,20 @@ Achados nos relatórios reais do usuário (perfil fivem):
 
 Testes: `analise-leitura.test.ts` (com os casos reais) e `referencias.test.ts`.
 
+### Manual da marca exportado como imagem (01/12/2026)
+
+- **Caso real**: o manual da marca do usuário (16 páginas) tem cada página como uma imagem só,
+  sem texto: nenhuma cor escrita, nenhuma fonte e nenhum logo eram encontrados.
+- **A** (`Pipeline/brand/manual.ts`, `src/nucleo/marcas.ts`): manual sem texto → a IA local
+  transcreve das páginas (4 por pedido, com porcentagem) cores com código e fontes; código só
+  entra conferido na amostra da página ou com HEX e RGB iguais; "INTER" vira "Inter"; estimado.
+- **B**: sem imagem que pareça logo, o letreiro é recortado das páginas (alto contraste, grande,
+  sem linhas vazias nem linhas cheias, longe das bordas) com fundo transparente. No manual do
+  usuário, saiu o letreiro da capa.
+- **Testes**: `manual.test.ts` (manual sintético só de imagem, conferência das cores, recorte
+  com transparência) e `marcas.test.ts` (pedido ao modelo). A leitura pela IA local com o
+  Qwen3-VL de verdade não roda nesta máquina: conferir no Windows.
+
 ## Próximas etapas (não iniciadas)
 
 A confirmar com o usuário. Sugestão: validação em Windows real com vídeos reais.

@@ -3,7 +3,7 @@
 
 import { readdirSync, rmSync } from "node:fs";
 import path from "node:path";
-import { coresMedidas, lerManual } from "../../Pipeline/brand/manual.ts";
+import { coresMedidas, lerManual, type LeituraDasPaginas } from "../../Pipeline/brand/manual.ts";
 import type { CorDaMarca, Marca } from "../dominio/marca.ts";
 import { baixarDoGoogleFonts, procurarNoGoogleFonts } from "../servicos/fontes.ts";
 import { ErroAplicacao } from "../dominio/erros.ts";
@@ -48,6 +48,25 @@ function perguntarAoModelo(provedor: ProvedorIA): (imagens: string[]) => Promise
   };
 }
 
+/**
+ * Pede ao modelo visual local que transcreva das páginas (imagens) só o que está escrito:
+ * códigos de cor com o nome e nomes de fontes. Quem confere os códigos é lerManual.
+ */
+export function lerPaginasComModelo(provedor: ProvedorIA): (paginas: { arquivo: string; pagina: number }[]) => Promise<LeituraDasPaginas> {
+  return async (paginas) => {
+    const primeira = paginas[0].pagina, ultima = paginas[paginas.length - 1].pagina;
+    const resposta = await provedor.descreverImagens!({
+      imagens: paginas.map((p) => p.arquivo),
+      instrucao: `As imagens são as páginas ${primeira} a ${ultima} de um manual de marca, em ordem. ` +
+        "Transcreva SOMENTE o que estiver escrito nelas: (1) cada cor que tenha código escrito (HEX ou RGB), com o nome da cor; " +
+        "(2) os nomes das fontes (tipografias) citadas e para que servem. Não deduza cores pela aparência e não invente nomes; se não houver, deixe as listas vazias. " +
+        'Responda somente com JSON: {"cores": [{"pagina": 1, "nome": "...", "hex": "#RRGGBB", "rgb": "r/g/b"}], "fontes": [{"pagina": 1, "nome": "...", "uso": "títulos ou texto"}]}.',
+    });
+    const dados = JSON.parse(/\{[\s\S]*\}/.exec(resposta)?.[0] ?? "{}") as Partial<LeituraDasPaginas>;
+    return { cores: Array.isArray(dados.cores) ? dados.cores : [], fontes: Array.isArray(dados.fontes) ? dados.fontes : [] };
+  };
+}
+
 export class FluxoDeMarcas {
   private d: DependenciasDasMarcas;
 
@@ -64,9 +83,10 @@ export class FluxoDeMarcas {
       const copia = this.d.marcas.guardarArquivo(marcaId, arquivo, "material");
       const modelo = await escolherModeloVisual(this.d.provedores);
       const ia = modelo ? perguntarAoModelo(modelo) : undefined;
+      const lerPaginas = modelo ? lerPaginasComModelo(modelo) : undefined;
       const nomeDaLeitura = `leitura-${path.basename(copia, path.extname(copia))}`;
       const pasta = path.join(this.d.marcas.pastaDaMarca(marcaId), nomeDaLeitura);
-      const sugestoes = await lerManual(copia, { pasta, python, aoAvancar: informar, ia });
+      const sugestoes = await lerManual(copia, { pasta, python, aoAvancar: informar, ia, lerPaginas });
       this.d.marcas.atualizar(marcaId, { sugestoes });
       // As sugestões novas substituem as antigas: as imagens das leituras anteriores saem.
       for (const nome of readdirSync(this.d.marcas.pastaDaMarca(marcaId))) {

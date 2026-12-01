@@ -3,13 +3,16 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { extrairCores, extrairNomesDeFontes, lerManual, ordenarCandidatasALogo } from "../../Pipeline/brand/manual.ts";
+import { execFileSync as rodar } from "node:child_process";
+import {
+  acharLogoNaPagina, extrairCores, extrairNomesDeFontes, lerManual, manualSemTexto, ordenarCandidatasALogo, recortarLogosDasPaginas, sugestoesDaLeitura,
+} from "../../Pipeline/brand/manual.ts";
 import { pythonDoAmbiente, montarCaminhos } from "../../src/infra/caminhos.ts";
-import { manualDeMarca, manualSemCodigos } from "./apoio/pdf.ts";
+import { manualDeMarca, manualSemCodigos, manualSoImagem, paginaComoImagem } from "./apoio/pdf.ts";
 
 const RAIZ = path.resolve(import.meta.dirname, "..", "..");
 const PYTHON = pythonDoAmbiente(montarCaminhos(path.join(os.tmpdir(), "iaev-sem-dados"), os.tmpdir(), RAIZ));
@@ -129,4 +132,95 @@ test("o pypdf falhar (ex.: AES-256 sem a biblioteca de criptografia) não vira '
     if (antes === undefined) delete process.env.PYTHONPATH;
     else process.env.PYTHONPATH = antes;
   }
+});
+
+/** Grava a página sintética como PNG (FFmpeg), para os testes sem Python. */
+function paginaPng(pasta: string): string {
+  const bruto = path.join(pasta, "pagina.rgb"), png = path.join(pasta, "pagina.png");
+  writeFileSync(bruto, paginaComoImagem());
+  rodar("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "960x540", "-i", bruto, "-frames:v", "1", png]);
+  return png;
+}
+
+test("manual sem texto selecionável é reconhecido", () => {
+  assert.equal(manualSemTexto([{ numero: 1, texto: "" }, { numero: 2, texto: " \n " }]), true);
+  assert.equal(manualSemTexto([{ numero: 1, texto: "Cor primária: #1A2B3C" }]), false);
+});
+
+test("cores lidas pela IA local só entram conferidas na amostra da página (ou com HEX e RGB iguais)", async () => {
+  const pasta = novaPasta();
+  const paginas = [{ arquivo: paginaPng(pasta), pagina: 8 }];
+  const r = await sugestoesDaLeitura({
+    cores: [
+      { pagina: 8, nome: "Grafite", hex: "#262628", rgb: "38 / 38 / 40" },
+      { pagina: 8, nome: "Cinza Apoio", hex: "BDBDBA" },
+      { pagina: 8, nome: "Inventada", hex: "#FF00AA" },
+      { pagina: 8, nome: "Escrita duas vezes", hex: "#123456", rgb: [18, 52, 86] },
+      { pagina: 8, nome: "Grafite de novo", hex: "#262628" },
+      { pagina: 8, nome: "Sem código" },
+    ],
+    fontes: [{ pagina: 11, nome: "INTER", uso: "Tipografia de apoio" }, { pagina: 11, nome: "Helvetica" }, { pagina: 11, nome: "Inter" }, { nome: 42 }],
+  }, paginas);
+  assert.deepEqual(r.cores.map((c) => c.hex), ["#262628", "#BDBDBA", "#123456"]);
+  assert.ok(r.cores.every((c) => c.base === "estimado"));
+  assert.match(r.cores[0].fonte, /página 8 \(Grafite\), lido pela IA local e conferido na amostra da página/);
+  assert.match(r.cores[2].fonte, /lido pela IA local$/);
+  assert.equal(r.cores[1].papel, "destaque", "\"apoio\" no nome dá o papel");
+  assert.equal(r.descartadas, 1, "o código que a página não mostra e não foi escrito duas vezes fica de fora");
+  assert.deepEqual(r.fontes, [{ nome: "Inter", pagina: 11, papel: "texto" }]);
+});
+
+test("logo recortado da página: o letreiro, não o parágrafo nem as amostras, com fundo transparente", async () => {
+  const pasta = novaPasta();
+  const area = acharLogoNaPagina(paginaComoImagem(320, 180).length ? (() => {
+    const bruto = path.join(pasta, "p.rgb");
+    rodar("ffmpeg", ["-v", "error", "-y", "-i", paginaPng(pasta), "-vf", "scale=320:180:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", bruto]);
+    return readFileSync(bruto);
+  })() : Buffer.alloc(0), 320, 180);
+  assert.ok(area, "achou um letreiro");
+  assert.ok(area.x > 0.2 && area.x < 0.35 && area.y > 0.1 && area.y < 0.2 && area.largura > 0.4 && area.altura > 0.15, JSON.stringify(area));
+
+  const [logo] = await recortarLogosDasPaginas([{ arquivo: paginaPng(pasta), pagina: 1 }], path.join(pasta, "logos"));
+  assert.ok(logo && existsSync(logo.arquivo) && logo.transparencia && logo.pagina === 1, JSON.stringify(logo));
+  // Canto do recorte (fundo) transparente; centro de uma "letra" opaco e branco.
+  const bruto = path.join(pasta, "logo.rgba");
+  rodar("ffmpeg", ["-v", "error", "-y", "-i", logo.arquivo, "-f", "rawvideo", "-pix_fmt", "rgba", bruto]);
+  const px = readFileSync(bruto);
+  assert.equal(px[3], 0, "fundo transparente");
+  const largura = logo.largura;
+  const alfaMaximo = Math.max(...Array.from({ length: px.length / 4 }, (_, i) => px[i * 4 + 3]));
+  assert.equal(alfaMaximo, 255);
+  const opaco = Array.from({ length: px.length / 4 }, (_, i) => i).find((i) => px[i * 4 + 3] === 255) as number;
+  assert.deepEqual([px[opaco * 4], px[opaco * 4 + 1], px[opaco * 4 + 2]], [255, 255, 255], `largura ${largura}`);
+});
+
+test("manual só de imagem: IA local lê cores e fontes; logo recortado da página", { skip: !temPdf }, async () => {
+  const pasta = novaPasta();
+  const pdf = path.join(pasta, "manual.pdf");
+  writeFileSync(pdf, manualSoImagem());
+  const pedidos: number[][] = [];
+  const eventos: [string, number][] = [];
+  const s = await lerManual(pdf, {
+    pasta: path.join(pasta, "saida"), python: PYTHON as string, aoAvancar: (e, f) => eventos.push([e, f]),
+    lerPaginas: async (paginas) => {
+      pedidos.push(paginas.map((p) => p.pagina));
+      return { cores: [{ pagina: 1, nome: "Grafite", hex: "#262628" }, { pagina: 1, nome: "Errada", hex: "#00FF00" }], fontes: [{ pagina: 1, nome: "INTER", uso: "títulos" }] };
+    },
+  });
+  assert.deepEqual(pedidos, [[1]]);
+  assert.deepEqual(s.cores.map((c) => [c.hex, c.base]), [["#262628", "estimado"]]);
+  assert.deepEqual(s.fontes, [{ nome: "Inter", pagina: 1, papel: "titulos" }]);
+  assert.equal(s.logos.length, 1);
+  assert.match(s.logos[0].arquivo, /logo-recortado-1-1\.png$/);
+  assert.ok(s.avisos.some((a) => /não tem texto selecionável/.test(a)));
+  assert.ok(s.avisos.some((a) => /1 código\(s\) de cor/.test(a)));
+  assert.ok(s.avisos.some((a) => /Logo recortado/.test(a)));
+  const fracoes = eventos.map(([, f]) => f);
+  for (let i = 1; i < fracoes.length; i++) assert.ok(fracoes[i] >= fracoes[i - 1], eventos.map(([e, f]) => `${e} ${f}`).join(" | "));
+
+  // Sem a IA local: o logo ainda é recortado e o aviso diz o que fazer.
+  const semIa = await lerManual(pdf, { pasta: path.join(pasta, "saida2"), python: PYTHON as string, aoAvancar: () => undefined });
+  assert.equal(semIa.logos.length, 1);
+  assert.ok(semIa.avisos.some((a) => /Sem a IA local/.test(a)));
+  assert.ok(semIa.cores.every((c) => c.fonte === "medida nas páginas"));
 });

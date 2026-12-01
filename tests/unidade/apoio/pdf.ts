@@ -66,3 +66,38 @@ export function manualSemCodigos(): Buffer {
     txt("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
   ]);
 }
+
+/** Pixels de uma página de manual exportada como imagem (fundo escuro). */
+export function paginaComoImagem(L = 960, A = 540): Buffer {
+  const pixels = Buffer.alloc(L * A * 3);
+  const pintar = (x0: number, y0: number, w: number, h: number, [r, g, b]: number[]) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const i = (y * L + x) * 3; pixels[i] = r; pixels[i + 1] = g; pixels[i + 2] = b; }
+  };
+  pintar(0, 0, L, A, [0x0c, 0x0c, 0x0d]);
+  // Letreiro: sete "letras" grossas e altas, coladas, no alto e ao centro.
+  for (let k = 0; k < 7; k++) {
+    const x = 270 + k * 62;
+    pintar(x, 90, 18, 120, [255, 255, 255]);
+    pintar(x, 90 + (k % 3) * 50, 44, 18, [255, 255, 255]);
+    pintar(x + 30, 110, 16, 100, [255, 255, 255]);
+  }
+  // Parágrafo: linhas finas com espaço entre elas.
+  for (let l = 0; l < 4; l++) pintar(60, 300 + l * 14, 300, 4, [190, 190, 190]);
+  // Amostras de cor: branco, grafite e cinza de apoio.
+  pintar(560, 300, 100, 80, [255, 255, 255]);
+  pintar(680, 300, 100, 80, [0x26, 0x26, 0x28]);
+  pintar(800, 300, 100, 80, [0xbd, 0xbd, 0xba]);
+  return pixels;
+}
+
+/** Manual de uma página que é só uma imagem, sem nenhum texto (como o exportado do Canva). */
+export function manualSoImagem(): Buffer {
+  const pixels = paginaComoImagem();
+  return montar([
+    txt("<< /Type /Catalog /Pages 2 0 R >>"),
+    txt("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+    txt("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 768 432] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>"),
+    fluxo("", txt("q 768 0 0 432 0 0 cm /Im1 Do Q")),
+    fluxo("/Type /XObject /Subtype /Image /Width 960 /Height 540 /ColorSpace /DeviceRGB /BitsPerComponent 8", pixels),
+  ]);
+}
