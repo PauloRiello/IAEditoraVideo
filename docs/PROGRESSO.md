@@ -529,6 +529,22 @@ guia: [MARCAS.md](MARCAS.md).
   é, erros, servidor sem stream). Conferido com o llama-server b12400 de verdade (texto e
   imagem, com a porcentagem da leitura do pedido).
 
+### Correção — atualização instalava escondida e parecia apagar o programa (01/12/2026)
+
+- **O que aconteceu na 0.3.0 → 0.3.1** (registro do usuário): o instalador rodava em silêncio
+  (`/S`) e levava minutos para copiar os cerca de 13 mil arquivos, sem nada na tela; o usuário
+  abriu o programa de novo 15 s depois (ainda a 0.3.0), o instalador teve de fechá-lo, e o
+  programa só reapareceu quando a instalação terminou. Nenhum dado foi perdido.
+- **A**: a atualização instala com a janela de progresso do instalador
+  (`quitAndInstall(false, …)`).
+- **B**: antes de instalar, aviso com a duração, onde ver o andamento e se reabre sozinho
+  (`avisoDeInstalacao`).
+- **C**: marca `atualizando.json` na pasta de dados; aberto durante a instalação, o programa
+  avisa em vez de abrir a versão antiga por cima (`situacaoDaAtualizacao`; após 20 min sem a
+  versão nova, a atualização é dada como falha e o programa abre normalmente).
+- **Testes**: `aplicativo.test.ts` (situações da marca, inclusive o caso real, aviso e instalação
+  não silenciosa). A atualização em si só pode ser conferida num Windows, na próxima versão.
+
 ## Próximas etapas (não iniciadas)
 
 A confirmar com o usuário. Sugestão: validação em Windows real com vídeos reais.

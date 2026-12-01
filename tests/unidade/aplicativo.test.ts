@@ -3,9 +3,12 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { test } from "node:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
-import { ambienteDoServidor, escolherBiblioteca, fracaoDaAbertura, lerLinha, pastaDeTrabalhoDoServidor, podeInstalarAgora, textoDaAtualizacao } from "../../aplicativo/estado.mjs";
+import {
+  ambienteDoServidor, avisoDeInstalacao, escolherBiblioteca, fracaoDaAbertura, lerLinha, MINUTOS_DA_INSTALACAO, pastaDeTrabalhoDoServidor, podeInstalarAgora,
+  situacaoDaAtualizacao, textoDaAtualizacao,
+} from "../../aplicativo/estado.mjs";
 
 test("ambiente do servidor: roda como Node, modo anfitrião, pastas e FFmpeg do ambiente na frente do PATH", () => {
   const amb = path.join("C:", "dados", "ambiente");
@@ -88,4 +91,32 @@ test("o servidor trabalha dentro do ambiente: o navegador de render do Remotion 
   } finally {
     rmSync(ambiente, { recursive: true, force: true });
   }
+});
+
+test("aberto durante a instalação da atualização: avisa em vez de abrir a versão antiga", () => {
+  const inicio = "2026-12-01T20:17:29.000Z";
+  const agora = Date.parse(inicio);
+  const marca = { versao: "0.3.2", inicio };
+  assert.equal(situacaoDaAtualizacao(null, "0.3.1", agora), "nenhuma");
+  assert.equal(situacaoDaAtualizacao({ inicio }, "0.3.1", agora), "nenhuma");
+  // O caso real: reaberto 15 s depois, ainda na versão antiga.
+  assert.equal(situacaoDaAtualizacao(marca, "0.3.1", agora + 15_000), "em-andamento");
+  assert.equal(situacaoDaAtualizacao(marca, "0.3.2", agora + 15_000), "concluida");
+  assert.equal(situacaoDaAtualizacao(marca, "0.3.1", agora + MINUTOS_DA_INSTALACAO * 60_000), "falhou");
+  assert.equal(situacaoDaAtualizacao({ versao: "0.3.2", inicio: "data ruim" }, "0.3.1", agora), "falhou");
+  assert.equal(situacaoDaAtualizacao(marca, "0.3.1", agora - 60_000), "falhou", "relógio para trás não prende o programa");
+});
+
+test("o aviso antes de instalar diz quanto demora, onde ver o andamento e se reabre sozinho", () => {
+  const reabre = avisoDeInstalacao("0.3.2", true);
+  assert.equal(reabre.mensagem, "Instalando a atualização 0.3.2.");
+  assert.match(reabre.detalhe, /alguns minutos/);
+  assert.match(reabre.detalhe, /janela do instalador mostra o andamento/);
+  assert.match(reabre.detalhe, /abre sozinho/);
+  assert.match(avisoDeInstalacao("0.3.2", false).detalhe, /abra o programa normalmente/);
+});
+
+test("a atualização instala com a janela do instalador, nunca em silêncio", () => {
+  const codigo = readFileSync(path.join(import.meta.dirname, "..", "..", "aplicativo", "atualizacao.mjs"), "utf8");
+  assert.match(codigo, /quitAndInstall\(false, reabrir\)/);
 });

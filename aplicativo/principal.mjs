@@ -6,12 +6,12 @@
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { iniciarAtualizacao } from "./atualizacao.mjs";
-import { ambienteDoServidor, escolherBiblioteca, fracaoDaAbertura, lerLinha, pastaDeTrabalhoDoServidor, podeInstalarAgora } from "./estado.mjs";
+import { ambienteDoServidor, avisoDeInstalacao, escolherBiblioteca, fracaoDaAbertura, lerLinha, pastaDeTrabalhoDoServidor, podeInstalarAgora, situacaoDaAtualizacao } from "./estado.mjs";
 
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 const PROGRAMA = path.resolve(AQUI, "..");
@@ -34,6 +34,8 @@ const AMBIENTE = process.env.IAEV_AMBIENTE ?? path.join(DADOS, "ambiente");
 /** Fora da pasta do programa: o Remotion guarda ali o navegador de render e o cache da composição. */
 const TRABALHO = pastaDeTrabalhoDoServidor(AMBIENTE);
 const REGISTRO = path.join(DADOS, "logs", "aplicativo.log");
+/** Gravada antes de instalar uma atualização: { versao, inicio, reabrir }. Apagada quando a versão nova abre. */
+const MARCA_DA_ATUALIZACAO = path.join(DADOS, "atualizando.json");
 const ENV_DO_SERVIDOR = {
   ...process.env,
   ...ambienteDoServidor({ dados: DADOS, biblioteca: BIBLIOTECA, ambiente: AMBIENTE, pathAtual: process.env.PATH ?? "", registro: REGISTRO }),
@@ -84,9 +86,10 @@ if (!app.requestSingleInstanceLock()) {
     alvo.show();
     alvo.focus();
   });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     // Sem o menu padrão do Electron (Arquivo → Sair pularia a pergunta sobre trabalho em andamento).
     Menu.setApplicationMenu(null);
+    if (app.isPackaged && !FUMACA && !(await conferirAtualizacaoEmAndamento())) return;
     if (!process.env.IAEV_BIBLIOTECA && !escolhas.biblioteca) {
       try {
         mkdirSync(DADOS, { recursive: true });
@@ -100,6 +103,43 @@ if (!app.requestSingleInstanceLock()) {
     // Só o programa instalado se atualiza (no desenvolvimento, quem atualiza é o Git).
     if (app.isPackaged && !FUMACA) atualizacao = iniciarAtualizacao({ aoMudar: (texto, pronta) => janela?.webContents.send("iaev:atualizacao", texto, pronta), registrar });
   });
+}
+
+function lerMarcaDaAtualizacao() {
+  try {
+    return JSON.parse(readFileSync(MARCA_DA_ATUALIZACAO, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Aberto enquanto o instalador da atualização trabalha: avisa em vez de abrir a versão antiga
+ * por cima (o instalador teria de fechá-la no meio). Devolve false se o programa não deve abrir.
+ */
+async function conferirAtualizacaoEmAndamento() {
+  const marca = lerMarcaDaAtualizacao();
+  const situacao = situacaoDaAtualizacao(marca, app.getVersion());
+  if (situacao === "nenhuma") return true;
+  if (situacao === "concluida" || situacao === "falhou") {
+    rmSync(MARCA_DA_ATUALIZACAO, { force: true });
+    registrar(situacao === "concluida"
+      ? `Atualização para a versão ${marca.versao} concluída.`
+      : `A atualização para a versão ${marca.versao} não terminou; a versão ${app.getVersion()} continua e a atualização será oferecida de novo.`);
+    return true;
+  }
+  registrar(`Aberto durante a instalação da versão ${marca.versao}: aviso mostrado.`);
+  const { response } = await dialog.showMessageBox({
+    type: "info", buttons: ["Fechar", "Abrir a versão atual mesmo assim"], defaultId: 0, cancelId: 0, title: TITULO,
+    message: `A atualização para a versão ${marca.versao} está sendo instalada.`,
+    detail: `Ela leva alguns minutos e a janela do instalador mostra o andamento. ${marca.reabrir ? "O programa abre sozinho quando terminar." : "Quando terminar, abra o programa de novo."}`,
+  });
+  if (response === 0) {
+    app.quit();
+    return false;
+  }
+  rmSync(MARCA_DA_ATUALIZACAO, { force: true });
+  return true;
 }
 
 ipcMain.on("iaev:versao", (evento) => (evento.returnValue = app.getVersion()));
@@ -340,7 +380,15 @@ async function fecharComCuidado({ atualizar = false } = {}) {
 async function finalizar({ reabrir = false } = {}) {
   if (atualizacao?.pronta()) {
     if (await copiaAntesDeAtualizar()) {
-      registrar("Instalando a atualização.");
+      const versao = atualizacao.versao();
+      const aviso = avisoDeInstalacao(versao, reabrir);
+      await dialog.showMessageBox({ type: "info", buttons: ["Entendi"], title: TITULO, message: aviso.mensagem, detail: aviso.detalhe });
+      try {
+        writeFileSync(MARCA_DA_ATUALIZACAO, `${JSON.stringify({ versao, inicio: new Date().toISOString(), reabrir })}\n`);
+      } catch (erro) {
+        registrar(`A marca da atualização não pôde ser gravada: ${erro.message}`);
+      }
+      registrar(`Instalando a atualização ${versao}, com a janela do instalador.`);
       atualizacao.instalar(reabrir);
       return;
     }

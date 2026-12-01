@@ -61,6 +61,31 @@ export function textoDaAtualizacao({ tipo, versao, fracao }) {
   }
 }
 
+/** Depois disto, uma atualização marcada como em andamento e não concluída é dada como falha. */
+export const MINUTOS_DA_INSTALACAO = 20;
+
+/**
+ * Ao abrir, com a marca gravada antes de instalar ({ versao, inicio } ou null): "nenhuma";
+ * "concluida" (já é a versão nova); "em-andamento" (o instalador ainda está trabalhando: não
+ * abrir a versão antiga por cima); "falhou" (passou do tempo sem a versão nova).
+ */
+export function situacaoDaAtualizacao(marca, versaoAtual, agora = Date.now()) {
+  if (!marca || typeof marca.versao !== "string") return "nenhuma";
+  if (marca.versao === versaoAtual) return "concluida";
+  const inicio = Date.parse(marca.inicio);
+  if (Number.isFinite(inicio) && agora - inicio >= 0 && agora - inicio < MINUTOS_DA_INSTALACAO * 60_000) return "em-andamento";
+  return "falhou";
+}
+
+/** Aviso mostrado antes de instalar: quanto demora, onde ver o andamento e se reabre sozinho. */
+export function avisoDeInstalacao(versao, reabrir) {
+  return {
+    mensagem: `Instalando a atualização ${versao}.`,
+    detalhe: "Leva alguns minutos. A janela do instalador mostra o andamento; não abra o programa enquanto isso. " +
+      (reabrir ? "O programa abre sozinho quando terminar." : "Quando terminar, abra o programa normalmente."),
+  };
+}
+
 /**
  * Pasta dos vídeos e exportações: a da variável, a escolhida antes, a criada pelo Instalar.cmd
  * (Documentos\IA Editora de Video, sem acento) ou, nas instalações antigas pelo código-fonte,

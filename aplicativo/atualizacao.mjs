@@ -1,7 +1,8 @@
 // Atualização automática pelos lançamentos publicados no GitHub (electron-updater).
 // Procura ao abrir e a cada 6 horas, baixa em segundo plano com porcentagem e só instala
 // quando o aplicativo pede: ao fechar ou em "Reiniciar e atualizar", depois da cópia de
-// segurança e sem trabalho em andamento. Falhas de rede só vão para o registro.
+// segurança e sem trabalho em andamento, mostrando a janela de progresso do instalador.
+// Falhas de rede só vão para o registro.
 
 import updater from "electron-updater";
 import { textoDaAtualizacao } from "./estado.mjs";
@@ -11,7 +12,7 @@ const SEIS_HORAS = 6 * 60 * 60_000;
 
 /**
  * @param {{ aoMudar: (texto: string, pronta: boolean) => void, registrar: (texto: string) => void }} o
- * @returns {{ estado: () => { texto: string, pronta: boolean }, pronta: () => boolean, instalar: () => void }}
+ * @returns {{ estado: () => { texto: string, pronta: boolean }, pronta: () => boolean, versao: () => string, instalar: (reabrir?: boolean) => void }}
  */
 export function iniciarAtualizacao({ aoMudar, registrar }) {
   let atual = { texto: "", pronta: false };
@@ -35,7 +36,12 @@ export function iniciarAtualizacao({ aoMudar, registrar }) {
   return {
     estado: () => atual,
     pronta: () => atual.pronta,
-    /** Fecha o aplicativo e instala em silêncio; reabre só se pedido ("Reiniciar e atualizar"). */
-    instalar: (reabrir = false) => autoUpdater.quitAndInstall(true, reabrir),
+    versao: () => versao,
+    /**
+     * Fecha o aplicativo e instala com a janela de progresso do instalador (não em silêncio:
+     * são milhares de arquivos e alguns minutos, e sem janela parecia que o programa sumira).
+     * Reabre sozinho só se pedido ("Reiniciar e atualizar").
+     */
+    instalar: (reabrir = false) => autoUpdater.quitAndInstall(false, reabrir),
   };
 }

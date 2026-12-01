@@ -14,6 +14,10 @@ se houver, baixa em segundo plano. O andamento aparece em **Configurações → 
 - antes de instalar, o programa faz uma cópia de segurança marcada como "antes de atualizar
   o programa"; se a cópia falhar, a atualização fica para a próxima vez;
 - nunca instala durante uma análise ou um render: espera o trabalho terminar;
+- um aviso diz que a instalação leva alguns minutos e a **janela do instalador mostra a
+  barra de andamento**; com **Reiniciar e atualizar**, o programa abre sozinho no fim;
+- se o programa for aberto enquanto o instalador trabalha, ele avisa que a atualização está
+  em andamento em vez de abrir a versão antiga por cima (há a opção de abrir mesmo assim);
 - ao abrir a versão nova, o banco é atualizado (com outra cópia antes, como sempre).
 
 Os dados ficam em `%LOCALAPPDATA%\IAEditoraVideo`, fora da pasta do programa, que a
