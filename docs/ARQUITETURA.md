@@ -279,6 +279,7 @@ FFmpeg, FFprobe, faster-whisper, yt-dlp, SQLite (nativo). Versões em [VERSOES.m
 | electron-updater | 6.8.11 (produção) | MIT | Atualização pelos lançamentos do GitHub, com download em segundo plano e porcentagem |
 | FFmpeg portátil | 8.0.1, build essentials de Gyan Doshi (espelho GitHub) | GPL-3.0 | Baixado pela preparação só se não houver FFmpeg; mesmo build que o winget instala. Fixado em `IA/Ambiente/` |
 | Python portátil | 3.12.12, python-build-standalone 20251217 | PSF-2.0 | Baixado pela preparação só se não houver Python 3.11+; a soma confere com a publicada. Fixado em `IA/Ambiente/` |
+| Modelos do Whisper | faster-whisper (CTranslate2) tiny a large-v3 e turbo, revisões fixadas do Hugging Face | MIT | Baixados pelo programa com porcentagem (`src/servicos/modelos-whisper.ts`): o configurado na preparação, outro na primeira transcrição que o pedir. Fixados em `IA/Ambiente/whisper.json` |
 
 **Da identidade visual da marca** (pacotes Python, versões fixas em `requirements.txt`, instalados pela preparação):
 

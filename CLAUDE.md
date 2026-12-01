@@ -160,7 +160,7 @@ Antes de concluir uma alteração: `npm run typecheck` e `npm test`.
 | `windows/` | Instalador (`Instalar.cmd`, `Instalar.ps1`) e atalhos `.cmd`, em ASCII e com fim de linha do Windows |
 | `aplicativo/` | Aplicativo Windows (Electron): tela de abertura, preparação, servidor sem console, janela e atualização automática; lógica testável em `estado.mjs` |
 | `Pipeline/brand/` | Leitura do manual da marca em PDF (`ler_manual.py` extrai; `manual.ts` interpreta) |
-| `IA/Ambiente/` | FFmpeg e Python portáteis baixados pela preparação, com versão, tamanho e SHA-256 fixados |
+| `IA/Ambiente/` | FFmpeg e Python portáteis e modelos do Whisper (`whisper.json`) baixados pelo programa, com versão, tamanho e SHA-256 fixados |
 | `.github/workflows/` | `lancamento.yml`: instalador gerado e testado num Windows; publica nas etiquetas `v*` |
 | `Dados/` | Banco, configurações e temporários locais (fora do Git) |
 

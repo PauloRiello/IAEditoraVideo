@@ -86,6 +86,12 @@ export interface Transcricao {
   segmentos: { inicioSeg: number; fimSeg: number; texto: string }[];
 }
 
+/**
+ * Transcreve a fala de um arquivo. Informa a etapa e a fração (0 a 1) do próprio trabalho,
+ * incluindo o download do modelo quando ele ainda não estiver no computador.
+ */
+export type Transcritor = (arquivo: string, aoAvancar?: (etapa: string, fracao: number) => void) => Promise<Transcricao>;
+
 export interface AnaliseAudio {
   volume: Caracteristica<{ picoDb: number; medioDb: number; faixaDinamicaDb: number }>;
   silencios: Caracteristica<Intervalo[]>;

@@ -10,6 +10,7 @@ import path from "node:path";
 import { caminhoDaAceleracao, pythonDoAmbiente, type Caminhos } from "../infra/caminhos.ts";
 import { ErroAplicacao } from "../dominio/erros.ts";
 import { baixar, desempacotar, tamanhoLegivel, type ArquivoBaixavel } from "../infra/download.ts";
+import { baixarModeloDoWhisper, modeloDoWhisperDisponivel, type CatalogoDoWhisper } from "./modelos-whisper.ts";
 
 export interface VarianteDaFerramenta extends ArquivoBaixavel { plataforma: string; arquitetura: string }
 export interface Ferramenta { nome: string; versao: string; licenca: string; origem: string; endereco: string; variantes: VarianteDaFerramenta[] }
@@ -39,6 +40,11 @@ export interface OpcoesDaPreparacao {
   sistema?: { ffmpeg?: boolean; python?: string | null };
   /** Detecção da placa de vídeo; o padrão roda scripts/detectar_gpu.mjs. */
   detectarAceleracao?: () => Promise<void>;
+  /**
+   * Modelo do Whisper a deixar baixado (o das configurações), para a primeira transcrição não
+   * parar para baixá-lo. Ausente = não baixa. Catálogo e origem alternativos são para testes.
+   */
+  whisper?: { modelo: string; catalogo?: CatalogoDoWhisper; origem?: string };
 }
 
 const WINDOWS = process.platform === "win32";
@@ -197,7 +203,7 @@ export async function prepararAmbiente(o: OpcoesDaPreparacao): Promise<Resultado
   }
   informar("Ambiente do Python pronto", 0.45);
 
-  // 4. Pacotes do Whisper (45 a 85%) ------------------------------------------
+  // 4. Pacotes do Whisper (45 a 75%) ------------------------------------------
   const python = pythonDoAmbiente(c);
   let pacotesInstalados = false;
   if (python && !pacotesEmDia(c)) {
@@ -208,7 +214,7 @@ export async function prepararAmbiente(o: OpcoesDaPreparacao): Promise<Resultado
       aoLinha: (linha) => {
         if (!PACOTE_DO_PIP.test(linha)) return;
         resolvidos += 1;
-        informar(`Instalando os pacotes do Whisper: ${resolvidos} prontos`, 0.45 + 0.4 * Math.min(0.95, resolvidos / PACOTES_ESPERADOS));
+        informar(`Instalando os pacotes do Whisper: ${resolvidos} prontos`, 0.45 + 0.3 * Math.min(0.95, resolvidos / PACOTES_ESPERADOS));
       },
     });
     if (r.codigo === 0) {
@@ -216,12 +222,24 @@ export async function prepararAmbiente(o: OpcoesDaPreparacao): Promise<Resultado
       pacotesInstalados = true;
     } else avisos.push(`Os pacotes do Whisper não foram instalados (a transcrição fica indisponível): ${resumo(r.saida)}`);
   }
-  informar("Pacotes prontos", 0.85);
+  informar("Pacotes prontos", 0.75);
 
-  // 5 e 6. Placa de vídeo e bibliotecas CUDA (85 a 100%) ----------------------
+  // 5. Modelo do Whisper (75 a 90%) ---------------------------------------------
+  const w = o.whisper;
+  if (w && python && pacotesEmDia(c) && !modeloDoWhisperDisponivel(c, w.modelo, w.catalogo)) {
+    try {
+      await baixarModeloDoWhisper(c, w.modelo, (etapa, f) => informar(etapa, 0.75 + 0.15 * f), { catalogo: w.catalogo, origem: w.origem, sinal: o.sinal });
+    } catch (erro) {
+      if (o.sinal?.aborted) throw erro;
+      avisos.push(`O modelo "${w.modelo}" do Whisper não foi baixado agora; ele será baixado na primeira transcrição: ${motivo(erro)}`);
+    }
+  }
+  informar("Modelo do Whisper pronto", 0.9);
+
+  // 6 e 7. Placa de vídeo e bibliotecas CUDA (90 a 100%) ----------------------
   const detectar = o.detectarAceleracao ?? (() => detectarComScript(c));
   if (!existsSync(caminhoDaAceleracao(c)) || pacotesInstalados) {
-    informar("Detectando a placa de vídeo", 0.85);
+    informar("Detectando a placa de vídeo", 0.9);
     try {
       await detectar();
       const aceleracao = JSON.parse(readFileSync(caminhoDaAceleracao(c), "utf8")) as { whisper?: { bibliotecasCudaPendentes?: boolean } };

@@ -3,7 +3,7 @@
 
 import {
   estimado, naoAvaliado,
-  type AnaliseAudio, type Caracteristica, type RelatorioReferencia, type Transcricao,
+  type AnaliseAudio, type Caracteristica, type RelatorioReferencia, type Transcricao, type Transcritor,
 } from "../../src/dominio/analise.ts";
 import type { Perfil } from "../../src/dominio/tipos.ts";
 import { medirAudio } from "./audio.ts";
@@ -21,7 +21,7 @@ export interface ContextoDeAnalise {
   /** Provedores de IA opcionais. Sem eles, a análise entrega só o que pode ser medido. */
   provedores?: SeletorDeProvedores;
   /** Transcreve a fala. Ausente = transcrição não disponível. */
-  transcrever?: (arquivo: string) => Promise<Transcricao>;
+  transcrever?: Transcritor;
   /** Pasta onde os quadros-chave são gravados quando há modelo visual. */
   pastaDeQuadros?: string;
   /** Informa a etapa em andamento e a fração já feita (0 a 1). */
@@ -52,7 +52,7 @@ export async function analisarReferencia(arquivo: string, contexto: ContextoDeAn
     } else {
       try {
         avancar("transcrevendo as falas", 0.42);
-        transcricao = await contexto.transcrever(arquivo);
+        transcricao = await contexto.transcrever(arquivo, (etapa, fracao) => avancar(etapa, 0.42 + 0.2 * fracao));
         fala = estimado(transcricao, "transcrição pelo Whisper, com filtro de voz", transcricao.segmentos.length ? 0.8 : 0.7);
         modelosUsados.push("whisper: transcrição");
       } catch (erro) {

@@ -6,12 +6,19 @@ import path from "node:path";
 import type { DadosTecnicos } from "../../src/dominio/analise.ts";
 
 /** Executa um programa e devolve código de saída, saída padrão e mensagens de erro, sem lançar exceção. */
-export function executarDetalhado(comando: string, argumentos: string[], ambiente?: NodeJS.ProcessEnv): Promise<{ codigo: number; saida: Buffer; erro: string }> {
+export function executarDetalhado(comando: string, argumentos: string[], ambiente?: NodeJS.ProcessEnv, aoLinha?: (linha: string) => void): Promise<{ codigo: number; saida: Buffer; erro: string }> {
   return new Promise((resolver) => {
     const processo = spawn(comando, argumentos, { stdio: ["ignore", "pipe", "pipe"], env: ambiente ?? process.env, windowsHide: true }); // no Windows, sem janela de prompt
     const saida: Buffer[] = [];
     let erro = "";
-    processo.stdout.on("data", (bloco: Buffer) => saida.push(bloco));
+    let resto = "";
+    processo.stdout.on("data", (bloco: Buffer) => {
+      saida.push(bloco);
+      if (!aoLinha) return;
+      const linhas = (resto + bloco.toString("utf8")).split(/\r?\n/);
+      resto = linhas.pop() ?? "";
+      for (const linha of linhas) if (linha.trim()) aoLinha(linha);
+    });
     processo.stderr.on("data", (bloco: Buffer) => (erro = (erro + bloco.toString()).slice(-2000)));
     processo.on("error", (falha) => resolver({ codigo: -1, saida: Buffer.alloc(0), erro: `Não foi possível executar ${comando}: ${falha.message}` }));
     processo.on("close", (codigo) => resolver({ codigo: codigo ?? -1, saida: Buffer.concat(saida), erro: erro.trim() }));
@@ -19,8 +26,8 @@ export function executarDetalhado(comando: string, argumentos: string[], ambient
 }
 
 /** Executa um programa e devolve a saída padrão como bytes. Lança erro se o programa falhar. */
-export async function executar(comando: string, argumentos: string[]): Promise<Buffer> {
-  const r = await executarDetalhado(comando, argumentos);
+export async function executar(comando: string, argumentos: string[], aoLinha?: (linha: string) => void): Promise<Buffer> {
+  const r = await executarDetalhado(comando, argumentos, undefined, aoLinha);
   if (r.codigo !== 0) throw new Error(`${path.basename(comando)} falhou (código ${r.codigo}): ${r.erro.split("\n").slice(-2).join(" | ")}`);
   return r.saida;
 }

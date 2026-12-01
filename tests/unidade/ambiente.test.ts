@@ -14,6 +14,7 @@ import { caminhoDaAceleracao, caminhosPadrao, montarCaminhos, pythonDoAmbiente }
 import { prepararEmLinhas } from "../../src/interface/preparar.ts";
 import { Aplicacao } from "../../src/nucleo/aplicacao.ts";
 import { prepararAmbiente, situacaoDoAmbiente, type CatalogoDeFerramentas } from "../../src/servicos/ambiente.ts";
+import { modeloDoWhisperDisponivel, pastaDoModeloDoWhisper, type CatalogoDoWhisper } from "../../src/servicos/modelos-whisper.ts";
 
 const RAIZ = path.resolve(import.meta.dirname, "..", "..");
 const temporarias: string[] = [];
@@ -143,6 +144,15 @@ function cenario() {
     ffmpeg: { nome: "FFmpeg", versao: "9", licenca: "-", origem: "-", endereco: "-", variantes: [{ ...plataforma, ...ffmpeg }] },
     python: { nome: "Python", versao: "3.12", licenca: "-", origem: "-", endereco: "-", variantes: [{ ...plataforma, ...python }] },
   };
+  // Modelo do Whisper falso, servido pelo mesmo servidor dos pacotes.
+  const arquivoDoModelo = (arquivo: string, conteudo: string) => {
+    writeFileSync(path.join(pacotes, arquivo), conteudo);
+    return { arquivo, tamanho: Buffer.byteLength(conteudo), sha256: createHash("sha256").update(conteudo).digest("hex") };
+  };
+  const catalogoDoWhisper: CatalogoDoWhisper = {
+    endereco: "-",
+    modelos: { small: { repositorio: "teste/whisper-small", revisao: "abc", licenca: "mit", arquivos: [arquivoDoModelo("config.json", "{}"), arquivoDoModelo("model.bin", "pesos ".repeat(5000))] } },
+  };
   // Pasta do programa própria: a do repositório tem um .venv antigo, que valeria primeiro.
   const programa = path.join(pasta, "programa");
   mkdirSync(programa);
@@ -154,6 +164,7 @@ function cenario() {
     catalogo,
     origens: { ffmpeg: `${endereco}/`, python: `${endereco}/` },
     sistema: { ffmpeg: false, python: null },
+    whisper: { modelo: "small", catalogo: catalogoDoWhisper, origem: `${endereco}/` },
     aoProgredir: (etapa: string, fracao: number) => eventos.push([etapa, fracao]),
     detectarAceleracao: async () => {
       deteccoes += 1;
@@ -162,7 +173,7 @@ function cenario() {
     },
   });
   const chamadasDoPip = () => (existsSync(path.join(caminhos.ambiente, "python", "chamadas-do-pip")) ? readFileSync(path.join(caminhos.ambiente, "python", "chamadas-do-pip"), "utf8").trim().split("\n").length : 0);
-  return { pacotes, caminhos, opcoes, chamadasDoPip, deteccoes: () => deteccoes };
+  return { pacotes, caminhos, opcoes, catalogoDoWhisper, chamadasDoPip, deteccoes: () => deteccoes };
 }
 
 test("prepara o que falta, na ordem, com a porcentagem só avançando", { skip: !naoWindows }, async () => {
@@ -176,13 +187,14 @@ test("prepara o que falta, na ordem, com a porcentagem só avançando", { skip: 
     assert.equal(resultado.ffmpeg && resultado.python && resultado.whisper && resultado.aceleracao, true);
     assert.ok(existsSync(path.join(c.caminhos.ambiente, "ferramentas", "ffmpeg", "bin", "ffmpeg")));
     assert.equal(pythonDoAmbiente(c.caminhos), path.join(c.caminhos.ambiente, "python", "bin", "python"));
+    assert.equal(modeloDoWhisperDisponivel(c.caminhos, "small", c.catalogoDoWhisper), pastaDoModeloDoWhisper(c.caminhos, "small"));
 
     const fracoes = eventos.map(([, f]) => f);
     assert.equal(fracoes[0], 0);
     assert.equal(fracoes.at(-1), 1);
     for (let i = 1; i < fracoes.length; i++) assert.ok(fracoes[i] >= fracoes[i - 1], `a porcentagem voltou em "${eventos[i][0]}"`);
     const primeira = (trecho: RegExp) => eventos.findIndex(([etapa]) => trecho.test(etapa));
-    const ordem = [/FFmpeg/, /Python/, /pacotes/i, /placa de vídeo/i].map(primeira);
+    const ordem = [/FFmpeg/, /Python/, /pacotes/i, /Baixando o modelo "small" do Whisper/, /placa de vídeo/i].map(primeira);
     assert.ok(ordem.every((i) => i >= 0), `etapas: ${eventos.map(([e]) => e).join(" | ")}`);
     assert.deepEqual([...ordem].sort((a, b) => a - b), ordem);
   } finally {

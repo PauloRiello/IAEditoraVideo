@@ -1,7 +1,9 @@
 """Transcreve a fala de um arquivo de áudio ou vídeo com o faster-whisper.
 
 Uso: python transcrever.py ARQUIVO MODELO DISPOSITIVO TIPO_DE_CALCULO IDIOMA PASTA_DE_MODELOS
-Imprime um objeto JSON na saída padrão. IDIOMA vazio = detectar automaticamente.
+MODELO é o nome (o faster-whisper procura em PASTA_DE_MODELOS) ou a pasta de um modelo já
+baixado pelo programa. Imprime linhas JSON {"andamento": fração do áudio transcrita} e, por
+último, o resultado. IDIOMA vazio = detectar automaticamente.
 Chamado por whisper.ts; roda inteiramente no computador do usuário.
 
 Se a placa de vídeo for pedida e não puder ser usada (bibliotecas ausentes, memória
@@ -17,14 +19,24 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gpu  # noqa: E402  (módulo desta pasta)
 
 
+def falar(objeto):
+    sys.stdout.write(json.dumps(objeto, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
 def transcrever(arquivo, modelo, dispositivo, calculo, idioma, pasta):
     from faster_whisper import WhisperModel
 
     whisper = WhisperModel(modelo, device=dispositivo, compute_type=calculo, download_root=pasta or None)
     # O filtro de voz evita que o modelo "invente" frases sobre música ou ruído.
     segmentos, info = whisper.transcribe(arquivo, language=idioma or None, vad_filter=True)
-    lista = [{"inicioSeg": round(s.start, 2), "fimSeg": round(s.end, 2), "texto": s.text.strip()} for s in segmentos]
-    lista = [s for s in lista if s["texto"]]
+    # Os segmentos saem aos poucos: cada um informa até onde o áudio já foi transcrito.
+    lista = []
+    for s in segmentos:
+        if info.duration:
+            falar({"andamento": round(min(1.0, s.end / info.duration), 3)})
+        if s.text.strip():
+            lista.append({"inicioSeg": round(s.start, 2), "fimSeg": round(s.end, 2), "texto": s.text.strip()})
     return {
         "idioma": info.language if lista else "",
         "texto": " ".join(s["texto"] for s in lista),
@@ -35,6 +47,7 @@ def transcrever(arquivo, modelo, dispositivo, calculo, idioma, pasta):
 
 def main() -> int:
     arquivo, modelo, dispositivo, calculo, idioma, pasta = sys.argv[1:7]
+    sys.stdout.reconfigure(encoding="utf-8")
     gpu.preparar()
     try:
         resultado = transcrever(arquivo, modelo, dispositivo, calculo, idioma, pasta)
@@ -43,8 +56,7 @@ def main() -> int:
             raise
         resultado = transcrever(arquivo, modelo, "cpu", "int8", idioma, pasta)
         resultado["aviso"] = f"A placa de vídeo não pôde ser usada ({type(erro).__name__}: {erro}); a transcrição foi feita pelo processador."[:400]
-    sys.stdout.reconfigure(encoding="utf-8")
-    print(json.dumps(resultado, ensure_ascii=False))
+    falar(resultado)
     return 0
 
 

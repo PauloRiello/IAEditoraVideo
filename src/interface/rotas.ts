@@ -1,7 +1,7 @@
 // Operações que a interface gráfica pode pedir. Cada rota só traduz o pedido em uma
 // chamada à Aplicacao e devolve o resultado em JSON: nenhuma regra de negócio mora aqui.
 
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { ErroAplicacao, NaoEncontrado } from "../dominio/erros.ts";
 import { ASPECTOS } from "../dominio/feedback.ts";
@@ -13,6 +13,7 @@ import type { ConfiguracaoDoProjeto, Projeto } from "../dominio/tipos.ts";
 import type { Aplicacao } from "../nucleo/aplicacao.ts";
 import type { PedidoDeAvaliacao, PedidoDeResultado } from "../nucleo/feedback.ts";
 import { EXTENSOES_DE_AUDIO, EXTENSOES_DE_VIDEO } from "../nucleo/fluxo.ts";
+import { modeloDoWhisperDisponivel } from "../servicos/modelos-whisper.ts";
 import { detectarServidoresLocais } from "../servicos/provedores.ts";
 import { enviarArquivo, ErroDePedido, receberArquivo, type Contexto } from "./servidor.ts";
 import { abrirPasta } from "./sistema.ts";
@@ -175,9 +176,7 @@ function timelineDoProjeto(app: Aplicacao, projetoId: string) {
 async function configuracoes(app: Aplicacao) {
   const situacao = await app.provedores.situacao();
   const c = app.configuracoes;
-  const baixados = existsSync(app.caminhos.modelos)
-    ? MODELOS_DE_TRANSCRICAO.filter((modelo) => readdirSync(app.caminhos.modelos, { recursive: true }).some((nome) => String(nome).toLowerCase().includes(`whisper-${modelo}`)))
-    : [];
+  const baixados = MODELOS_DE_TRANSCRICAO.filter((modelo) => modeloDoWhisperDisponivel(app.caminhos, modelo) !== null);
   return {
     versao: app.versao(), perfilPadrao: c.perfilPadrao, transcricao: c.transcricao, backup: c.backup, processamento: c.processamento,
     ia: { preferirLocal: c.ia.preferirLocal, permitirExternos: c.ia.permitirExternos },

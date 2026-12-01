@@ -492,6 +492,25 @@ guia: [MARCAS.md](MARCAS.md).
 - **Pendências**: Pantone sem conversão; cartão da marca desenhado pelo Remotion (não pelo
   HyperFrames); Google Fonts e leitura de manuais reais não testados com a internet desta máquina.
 
+### Ajuste — demora na análise das referências (01/12/2026)
+
+- **Medição** (4 núcleos, sem placa, referência de 90 s em 1080p com fala): leitura 0,1 s,
+  imagem 4,7 s, som 0,4 s, **transcrição pelo Whisper `small` 68 s**, mais 33 s na primeira
+  vez para baixar o modelo (464 MB). A barra ficava parada em 42% durante tudo isso, e o
+  download do modelo acontecia escondido, dentro do faster-whisper.
+- **Porcentagem na transcrição**: `transcrever.py` informa a fração do áudio já transcrita a
+  cada trecho; a barra avança de 42% a 62% (`transcrevendo as falas: 40%`), nas referências e
+  nos vídeos brutos. Se a placa falhar e o Python recomeçar pelo processador, a fração não volta.
+- **Modelo do Whisper baixado pelo programa** (`src/servicos/modelos-whisper.ts`,
+  `IA/Ambiente/whisper.json`): revisão, tamanho e SHA-256 fixados para os seis modelos (MIT),
+  com porcentagem e retomada. A preparação baixa o modelo configurado (75 a 90%); trocar de
+  modelo baixa o novo na primeira transcrição, com a barra. Instalações antigas continuam
+  usando o modelo que já está no cache do faster-whisper.
+- **Testes**: `modelos-whisper.test.ts` (catálogo, download, arquivo corrompido, cache antigo,
+  fração) e a preparação com o passo do modelo. Conferido com o Whisper de verdade.
+- **Não feito (decisão do usuário)**: modelo mais leve só para referências; transcrever em
+  paralelo à medição da imagem.
+
 ## Próximas etapas (não iniciadas)
 
 A confirmar com o usuário. Sugestão: validação em Windows real com vídeos reais.

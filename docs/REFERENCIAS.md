@@ -152,7 +152,9 @@ se ela não tiver perfil), com a referência registrada como evidência:
 Os provedores são os da camada descrita em [ARQUITETURA.md](ARQUITETURA.md), configurados
 em `ia.provedores`; provedores externos só são usados com `ia.permitirExternos` ligado. O
 modelo do Whisper é escolhido em `transcricao.modelo` (padrão `small`) e vai para a GPU
-apenas se couber na VRAM livre. Uma resposta inválida de um modelo não interrompe a
+apenas se couber na VRAM livre. O modelo é baixado pelo programa, com porcentagem, na
+preparação do computador; durante a transcrição, a barra avança pelo trecho do áudio já
+transcrito (`transcrevendo as falas: 40%`). Uma resposta inválida de um modelo não interrompe a
 análise: vira uma limitação no relatório.
 
 ## Limites desta etapa

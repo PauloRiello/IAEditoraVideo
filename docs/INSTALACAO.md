@@ -21,7 +21,7 @@ instalada, não depende de nenhum outro programa aberto nem de internet para edi
 | Espaço em disco | Cerca de 3 GB para o programa e as dependências, mais o espaço dos seus vídeos |
 | Memória | 8 GB no mínimo; 16 GB recomendados |
 | Placa de vídeo | Não é necessária. Se houver uma placa NVIDIA, ela é detectada e usada |
-| Internet | Na primeira abertura (para baixar FFmpeg, Python e os pacotes do Whisper, se faltarem) e nas atualizações |
+| Internet | Na primeira abertura (para baixar FFmpeg, Python, os pacotes e o modelo do Whisper, se faltarem) e nas atualizações |
 | Conhecimento de programação | Nenhum |
 
 ## Instalação no Windows pelo instalador (recomendada)
@@ -167,7 +167,7 @@ npm run iniciar
 | Verificação do Whisper com aviso sobre a placa de vídeo | A transcrição funciona pelo processador. Para usar a placa NVIDIA, execute o instalador de novo: ele instala as bibliotecas CUDA (download de cerca de 1 GB) |
 | Verificação do HyperFrames com aviso | A aplicação funciona: usa outro navegador para o cartão final ou o desenha pelo Remotion. Feche outros programas e repita só essa verificação, na pasta do programa: `node scripts\verificar\hyperframes.mjs`. Não use `npx hyperframes`: ele pode baixar outra versão, diferente da que o programa usa |
 | O primeiro render demora mais | Na primeira vez o programa prepara a composição (cerca de 40 s) e pode baixar o navegador de render |
-| A primeira transcrição demora | O modelo do Whisper é baixado uma vez; depois funciona sem internet |
+| A transcrição demora | Pelo processador, ela leva perto do tempo do próprio vídeo (modelo `small`); a barra mostra o trecho já transcrito. O modelo é baixado uma vez, na preparação ou ao trocar de modelo; depois funciona sem internet |
 
 ## Desinstalar
 

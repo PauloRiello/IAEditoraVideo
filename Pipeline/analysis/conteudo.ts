@@ -2,7 +2,7 @@
 // aponta destaques e possíveis erros de gravação, gera miniaturas e monta o índice de pesquisa.
 // Reaproveita a medição usada na análise de referências.
 
-import { estimado, naoAvaliado, type Transcricao } from "../../src/dominio/analise.ts";
+import { estimado, naoAvaliado, type Transcricao, type Transcritor } from "../../src/dominio/analise.ts";
 import type { Agente, AnaliseDeConteudo, ArquivoBruto, Cena, EntradaDoIndice, Problema } from "../../src/dominio/producao.ts";
 import type { ProvedorIA } from "../../src/dominio/provedores.ts";
 import { medirAudio } from "./audio.ts";
@@ -17,7 +17,7 @@ const LIMIAR_DE_ACAO = 0.35;
 
 export interface ContextoDeConteudo {
   pastaDeMiniaturas: string;
-  transcrever?: (arquivo: string) => Promise<Transcricao>;
+  transcrever?: Transcritor;
   provedores?: SeletorDeProvedores;
   /** Informa a etapa em andamento e a fração já feita deste vídeo (0 a 1). */
   aoAvancar?: (etapa: string, fracao: number) => void;
@@ -53,7 +53,7 @@ export class AgenteDeConteudo implements Agente {
     let transcricao: Transcricao | null = null;
     if (audio?.audivel && contexto.transcrever) {
       try {
-        transcricao = await contexto.transcrever(arquivo.caminho);
+        transcricao = await contexto.transcrever(arquivo.caminho, (etapa, fracao) => avancar(etapa, 0.42 + 0.2 * fracao));
       } catch (erro) {
         const motivo = (erro instanceof Error ? erro.message : String(erro)).split(/\r?\n/).filter(Boolean).slice(-2).join(" ").slice(0, 300);
         console.error(`${new Date().toISOString()} Transcrição falhou em ${arquivo.caminho ?? arquivo}: ${motivo}`);
