@@ -166,7 +166,9 @@ const texto = (valor: unknown): string | null => (typeof valor === "string" && v
 export type LeituraVisual = Pick<AnaliseVisual, "enquadramentos" | "efeitos" | "tipografia" | "legendas" | "animacoes">;
 
 /** Enquadramento, efeitos, tipografia, legendas e animações: só um modelo visual consegue avaliar. */
-export async function leituraVisualPorModelo(provedores: SeletorDeProvedores | undefined, quadros: () => Promise<string[]>, limitacoes: string[], modelos: string[]): Promise<LeituraVisual> {
+export async function leituraVisualPorModelo(
+  provedores: SeletorDeProvedores | undefined, quadros: () => Promise<string[]>, limitacoes: string[], modelos: string[], aoAvancar?: (fracao: number) => void,
+): Promise<LeituraVisual> {
   const vazio = (): LeituraVisual => ({
     enquadramentos: naoAvaliado(SEM_MODELO_VISUAL), efeitos: naoAvaliado(SEM_MODELO_VISUAL), tipografia: naoAvaliado(SEM_MODELO_VISUAL),
     legendas: naoAvaliado(SEM_MODELO_VISUAL), animacoes: naoAvaliado(SEM_MODELO_VISUAL),
@@ -181,6 +183,7 @@ export async function leituraVisualPorModelo(provedores: SeletorDeProvedores | u
   try {
     const resposta = await provedor.descreverImagens!({
       imagens: await quadros(),
+      aoAvancar,
       instrucao:
         "As imagens são quadros de um mesmo vídeo, em ordem. Descreva COMO o vídeo foi produzido, não o assunto. " +
         'Responda somente com JSON: {"enquadramentos": "...", "efeitos": "...", "tipografia": "...", "legendas": "...", "animacoes": "..."}. ' +
@@ -204,6 +207,7 @@ export async function leituraVisualPorModelo(provedores: SeletorDeProvedores | u
 /** Completa a narrativa e sugere regras com um modelo de linguagem, se houver. Devolve as regras sugeridas. */
 export async function narrativaPorModelo(
   provedores: SeletorDeProvedores | undefined, narrativa: AnaliseNarrativa, resumo: Record<string, unknown>, limitacoes: string[], modelos: string[],
+  aoAvancar?: (fracao: number) => void,
 ): Promise<RegraDeEdicao[]> {
   let provedor: ProvedorIA;
   try {
@@ -215,6 +219,7 @@ export async function narrativaPorModelo(
   const itens = ["hook", "desenvolvimento", "progressao", "suspense", "humor", "emocao", "climax", "encerramento", "cta"] as const;
   try {
     const resposta = await provedor.gerarTexto!({
+      aoAvancar,
       sistema:
         "Você analisa como um vídeo foi editado, a partir de medições técnicas e da transcrição. Não invente o que os dados não sustentam. " +
         (narrativa.estrutura === "livre"

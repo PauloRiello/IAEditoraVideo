@@ -10,12 +10,16 @@ export interface PedidoTexto {
   sistema?: string;
   mensagem: string;
   temperatura?: number;
+  /** Fração já feita (0 a 1), quando o provedor sabe informar. Só avança. */
+  aoAvancar?: (fracao: number) => void;
 }
 
 export interface PedidoImagens {
   instrucao: string;
   /** Caminhos de arquivos de imagem (JPEG ou PNG). */
   imagens: string[];
+  /** Fração já feita (0 a 1), quando o provedor sabe informar. Só avança. */
+  aoAvancar?: (fracao: number) => void;
 }
 
 export interface ProvedorIA {

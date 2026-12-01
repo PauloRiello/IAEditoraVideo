@@ -409,13 +409,19 @@ export class IALocal {
       const porta = await this.ligar();
       const provedor = new ProvedorCompativelOpenAI(
         { id: "ia-local", nome: "IA local", tipo: "compativel-openai", origem: "local", urlBase: `http://127.0.0.1:${porta}/v1`, modelo: "local", capacidades: ["texto", "visao"], ativo: true },
-        process.env, undefined, { response_format: { type: "json_object" } },
+        // return_progress: o motor informa a leitura do pedido, que vira porcentagem.
+        process.env, undefined, { response_format: { type: "json_object" }, return_progress: true },
       );
       try {
         return await acao(provedor);
       } catch (erro) {
-        this.ultimoErro = erro instanceof Error ? erro.message : String(erro);
-        throw erro;
+        let mensagem = erro instanceof Error ? erro.message : String(erro);
+        // O motor fechou durante o pedido: as últimas linhas dele dizem por quê.
+        const ultimas = this.registro.trim().split(/\r?\n/).filter(Boolean).slice(-2).join(" | ").slice(0, 300);
+        const fechou = porta !== this.porta && ultimas !== "";
+        if (fechou) mensagem += ` Últimas mensagens do motor: ${ultimas}`;
+        this.ultimoErro = mensagem;
+        throw fechou ? new Error(mensagem) : erro;
       }
     } finally {
       this.emUso -= 1;

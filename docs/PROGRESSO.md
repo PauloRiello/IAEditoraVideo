@@ -511,6 +511,24 @@ guia: [MARCAS.md](MARCAS.md).
 - **Não feito (decisão do usuário)**: modelo mais leve só para referências; transcrever em
   paralelo à medição da imagem.
 
+### Correção — leitura narrativa da IA local falhava com "fetch failed" (01/12/2026)
+
+- **Causa**: o `fetch` do Node desiste de um pedido que leva mais de 5 minutos para começar a
+  responder, e o motor só respondia quando terminava o texto inteiro. Com o Qwen3-VL 8B numa
+  placa de 6 GB (parte do modelo no processador), a leitura narrativa passava disso; o
+  relatório saía com "fetch failed" e toda a narrativa "não avaliada".
+- **Correção** (`src/servicos/conversa-local.ts`): servidores no próprio computador (IA local,
+  Ollama, LM Studio) respondem aos poucos (`stream`), sem teto de tempo total; o pedido só é
+  encerrado depois de 10 minutos sem nenhum sinal do motor. APIs externas seguem como antes.
+- **Porcentagem**: o motor informa a leitura do pedido (`return_progress`) e cada pedaço escrito;
+  a barra avança em "interpretando enquadramentos", "interpretando a narrativa",
+  "identificando personagens" e "avaliando o humor das falas".
+- **Erros em português**: motor que fechou no meio (com as últimas linhas dele), que não atende,
+  que recusou o pedido (com o motivo) ou que ficou calado.
+- **Testes**: `conversa-local.test.ts` (resposta aos poucos, lento que não é cortado, calado que
+  é, erros, servidor sem stream). Conferido com o llama-server b12400 de verdade (texto e
+  imagem, com a porcentagem da leitura do pedido).
+
 ## Próximas etapas (não iniciadas)
 
 A confirmar com o usuário. Sugestão: validação em Windows real com vídeos reais.

@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { CapacidadeIndisponivel } from "../dominio/erros.ts";
 import type { Capacidade, ConfiguracaoProvedor, PedidoImagens, PedidoTexto, ProvedorIA } from "../dominio/provedores.ts";
+import { conversarAosPoucos } from "./conversa-local.ts";
 
 export interface PoliticaIA {
   preferirLocal: boolean;
@@ -120,7 +121,7 @@ export class ProvedorCompativelOpenAI implements ProvedorIA {
   gerarTexto(pedido: PedidoTexto): Promise<string> {
     return this.conversar(
       [...(pedido.sistema ? [{ role: "system", content: pedido.sistema }] : []), { role: "user", content: pedido.mensagem }],
-      pedido.temperatura,
+      pedido.temperatura, pedido.aoAvancar,
     );
   }
 
@@ -129,10 +130,14 @@ export class ProvedorCompativelOpenAI implements ProvedorIA {
       type: "image_url",
       image_url: { url: `data:image/${arquivo.toLowerCase().endsWith(".png") ? "png" : "jpeg"};base64,${readFileSync(arquivo).toString("base64")}` },
     }));
-    return this.conversar([{ role: "user", content: [{ type: "text", text: pedido.instrucao }, ...imagens] }]);
+    return this.conversar([{ role: "user", content: [{ type: "text", text: pedido.instrucao }, ...imagens] }], undefined, pedido.aoAvancar);
   }
 
-  private async conversar(mensagens: unknown[], temperatura = 0.2): Promise<string> {
+  private async conversar(mensagens: unknown[], temperatura = 0.2, aoAvancar?: (fracao: number) => void): Promise<string> {
+    // Servidor no próprio computador: resposta aos poucos, sem o limite de 5 minutos do fetch.
+    if (this.config.urlBase.startsWith("http://")) {
+      return conversarAosPoucos(this.url("/chat/completions"), this.cabecalhos(), { ...this.extras, model: this.config.modelo, temperature: temperatura, messages: mensagens }, this.id === "ia-local" ? "A IA local" : `O provedor "${this.nome}"`, aoAvancar);
+    }
     const resposta = await fetch(this.url("/chat/completions"), {
       method: "POST",
       headers: this.cabecalhos(),

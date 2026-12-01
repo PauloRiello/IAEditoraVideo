@@ -131,15 +131,15 @@ export class AgenteDeConteudo implements Agente {
       limitacoes,
     };
     avancar("identificando personagens e elementos", 0.72);
-    await this.lerElementosVisuais(analise, comMiniatura.slice(0, 8), contexto.provedores);
+    await this.lerElementosVisuais(analise, comMiniatura.slice(0, 8), contexto.provedores, (f) => avancar(`identificando personagens e elementos: ${Math.round(f * 100)}%`, 0.72 + 0.18 * f));
     avancar("avaliando o humor das falas", 0.9);
-    await this.lerHumor(analise, contexto.provedores);
+    await this.lerHumor(analise, contexto.provedores, (f) => avancar(`avaliando o humor das falas: ${Math.round(f * 100)}%`, 0.9 + 0.09 * f));
     avancar("concluído", 1);
     return analise;
   }
 
   /** Personagens e elementos visuais: um modelo visual descreve as miniaturas. */
-  private async lerElementosVisuais(analise: AnaliseDeConteudo, cenas: Cena[], provedores?: SeletorDeProvedores): Promise<void> {
+  private async lerElementosVisuais(analise: AnaliseDeConteudo, cenas: Cena[], provedores?: SeletorDeProvedores, aoAvancar?: (fracao: number) => void): Promise<void> {
     let provedor: ProvedorIA;
     try {
       provedor = await (provedores?.selecionar("visao") ?? Promise.reject(new Error("sem provedores")));
@@ -150,6 +150,7 @@ export class AgenteDeConteudo implements Agente {
     try {
       const resposta = await provedor.descreverImagens!({
         imagens: cenas.map((c) => c.miniatura as string),
+        aoAvancar,
         instrucao:
           "As imagens são quadros de um vídeo bruto, em ordem. Para cada quadro, liste os personagens e elementos visíveis (pessoas, veículos, cenários, objetos, texto na tela). " +
           'Responda somente com JSON: {"quadros": [{"n": 1, "elementos": ["...", "..."]}]}. Use palavras curtas em português e liste apenas o que é visível.',
@@ -168,7 +169,7 @@ export class AgenteDeConteudo implements Agente {
   }
 
   /** Humor: um modelo de linguagem aponta quais falas transcritas têm tom de humor. */
-  private async lerHumor(analise: AnaliseDeConteudo, provedores?: SeletorDeProvedores): Promise<void> {
+  private async lerHumor(analise: AnaliseDeConteudo, provedores?: SeletorDeProvedores, aoAvancar?: (fracao: number) => void): Promise<void> {
     const segmentos = analise.transcricao?.segmentos ?? [];
     if (segmentos.length === 0) {
       analise.humor = naoAvaliado("sem fala transcrita para avaliar");
@@ -183,6 +184,7 @@ export class AgenteDeConteudo implements Agente {
     }
     try {
       const resposta = await provedor.gerarTexto!({
+        aoAvancar,
         sistema: "Você classifica falas transcritas de um vídeo bruto. Não reescreva nem complete as falas.",
         mensagem: `Falas numeradas:\n${segmentos.map((s, i) => `${i + 1}. ${s.texto}`).join("\n")}\n\nResponda somente com JSON: {"humor": [números das falas com tom de humor]}.`,
       });

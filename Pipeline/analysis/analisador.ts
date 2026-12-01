@@ -84,6 +84,7 @@ const motivo = (erro instanceof Error ? erro.message : String(erro)).split(/\r?\
       return quadros;
     },
     limitacoes, modelosUsados,
+    (f) => avancar(`interpretando enquadramentos e tipografia: ${Math.round(f * 100)}%`, 0.62 + 0.2 * f),
   );
   if (leitura.legendas.base === "nao-avaliado" && tecnico.faixasDeLegenda > 0) {
     leitura.legendas = { valor: `${tecnico.faixasDeLegenda} faixa(s) de legenda embutida(s) no arquivo`, base: "observado", confianca: 0.95, metodo: "faixas do arquivo lidas pelo FFprobe" };
@@ -102,7 +103,8 @@ const motivo = (erro instanceof Error ? erro.message : String(erro)).split(/\r?\
     transcricao: transcricao?.segmentos.slice(0, 80) ?? null,
   };
   avancar("interpretando a narrativa", 0.82);
-  const sugeridas = await narrativaPorModelo(contexto.provedores, narrativa, resumo, limitacoes, modelosUsados);
+  const sugeridas = await narrativaPorModelo(contexto.provedores, narrativa, resumo, limitacoes, modelosUsados,
+    (f) => avancar(`interpretando a narrativa: ${Math.round(f * 100)}%`, 0.82 + 0.17 * f));
   // Uma regra sugerida pelo modelo não substitui uma regra medida sobre o mesmo assunto.
   for (const regra of sugeridas) if (!regras.some((r) => r.categoria === regra.categoria && r.chave === regra.chave)) regras.push(regra);
 
