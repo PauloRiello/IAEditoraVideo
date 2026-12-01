@@ -1,6 +1,6 @@
 {
   "name": "ia-editora-video",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Editor de vídeo assistido por IA",
   "private": true,
   "type": "module",
