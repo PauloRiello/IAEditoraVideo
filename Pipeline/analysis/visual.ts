@@ -1,6 +1,7 @@
 // Análise visual por medição direta, sem modelo de IA.
 //
-// Amostragem: o vídeo é decodificado uma única vez, reduzido a 64×36 pixels e a no máximo
+// Amostragem: o vídeo é decodificado uma única vez, reduzido a 64×36 pixels (36×64 nos
+// verticais, para a imagem não ficar achatada) e a no máximo
 // 8 quadros por segundo (menos em vídeos longos, até um teto de 6000 quadros). Isso basta
 // para medir cortes, transições, movimento, cor e luz, e custa uma fração de analisar
 // todos os quadros em resolução cheia.
@@ -8,10 +9,10 @@
 import { estimado, observado, type AnaliseVisual, type DadosTecnicos, type Intervalo, type Movimento, type Plano, type Transicao } from "../../src/dominio/analise.ts";
 import { arredondar, ffmpeg, mediana } from "./ferramentas.ts";
 
-const L = 64;
-const A = 36;
-const PX = L * A;
-const BYTES = PX * 3;
+/** Grade de medição na orientação do vídeo: 64×36 deitado, 36×64 em pé. */
+export function gradeDeMedicao(tecnico: Pick<DadosTecnicos, "largura" | "altura">): { L: number; A: number } {
+  return tecnico.altura > tecnico.largura ? { L: 36, A: 64 } : { L: 64, A: 36 };
+}
 const MAX_QUADROS = 6000;
 const PRETO = 16; // luminância média abaixo disso = quadro preto
 
@@ -32,6 +33,9 @@ export type MedicaoVisual = Omit<AnaliseVisual, "enquadramentos" | "efeitos" | "
 
 export async function medirVisual(arquivo: string, tecnico: DadosTecnicos, quadrosChave = 8): Promise<MedicaoVisual> {
   const fps = arredondar(Math.max(1, Math.min(8, tecnico.fps || 8, MAX_QUADROS / Math.max(1, tecnico.duracaoSeg))), 3);
+  const { L, A } = gradeDeMedicao(tecnico);
+  const PX = L * A;
+  const BYTES = PX * 3;
   const bruto = await ffmpeg(["-i", arquivo, "-an", "-vf", `fps=${fps},scale=${L}:${A}:flags=area,format=rgb24`, "-f", "rawvideo", "-"]);
   const n = Math.floor(bruto.length / BYTES);
   if (n < 2) throw new Error("O vídeo é curto demais para ser analisado.");
@@ -182,7 +186,7 @@ export async function medirVisual(arquivo: string, tecnico: DadosTecnicos, quadr
     const primeiro = Math.ceil(plano.inicioSeg * fps) + 1, ultimo = Math.floor(plano.fimSeg * fps) - 1;
     for (let i = primeiro; i + passo <= Math.min(ultimo, n - 1); i += passo) {
       if (luma[i] < PRETO || luma[i + passo] < PRETO) continue;
-      contagem[movimentoEntre(cinza, i, i + passo)] += 1;
+      contagem[movimentoEntre(cinza, i, i + passo, L, A)] += 1;
     }
     const pares = Object.values(contagem).reduce((s, v) => s + v, 0);
     if (pares === 0) continue;
@@ -284,11 +288,15 @@ export async function medirVisual(arquivo: string, tecnico: DadosTecnicos, quadr
 }
 
 /** Classifica o movimento entre dois quadros em tons de cinza procurando o deslocamento e a escala que melhor os alinham. */
-function movimentoEntre(cinza: Uint8Array, a: number, b: number): Movimento {
+function movimentoEntre(cinza: Uint8Array, a: number, b: number, L: number, A: number): Movimento {
+  const PX = L * A;
+  // Margens e busca de deslocamento maiores no lado mais comprido da grade.
+  const deitado = L >= A;
+  const [margemX, margemY, buscaX, buscaY] = deitado ? [6, 4, 5, 3] : [4, 6, 3, 5];
   const erro = (dx: number, dy: number, escala: number): number => {
     let soma = 0, quantos = 0;
-    for (let y = 4; y < A - 4; y += 1) {
-      for (let x = 6; x < L - 6; x += 1) {
+    for (let y = margemY; y < A - margemY; y += 1) {
+      for (let x = margemX; x < L - margemX; x += 1) {
         const xo = Math.round(L / 2 + (x - L / 2) / escala + dx), yo = Math.round(A / 2 + (y - A / 2) / escala + dy);
         if (xo < 0 || xo >= L || yo < 0 || yo >= A) continue;
         soma += Math.abs(cinza[b * PX + y * L + x] - cinza[a * PX + yo * L + xo]);
@@ -301,8 +309,8 @@ function movimentoEntre(cinza: Uint8Array, a: number, b: number): Movimento {
   if (parado < 1.2) return "estatico";
 
   let melhor = parado, melhorEscala = 1, deslocou = false;
-  for (let dx = -5; dx <= 5; dx += 1) {
-    for (let dy = -3; dy <= 3; dy += 1) {
+  for (let dx = -buscaX; dx <= buscaX; dx += 1) {
+    for (let dy = -buscaY; dy <= buscaY; dy += 1) {
       const e = erro(dx, dy, 1);
       if (e < melhor) { melhor = e; melhorEscala = 1; deslocou = dx !== 0 || dy !== 0; }
     }

@@ -545,6 +545,24 @@ guia: [MARCAS.md](MARCAS.md).
 - **Testes**: `aplicativo.test.ts` (situações da marca, inclusive o caso real, aviso e instalação
   não silenciosa). A atualização em si só pode ser conferida num Windows, na próxima versão.
 
+### Correção — leitura das referências (01/12/2026)
+
+Achados nos relatórios reais do usuário (perfil fivem):
+
+1. **Transição mista**: com 20% a 49% de transições suaves a regra dizia "usar dissoluções
+   como padrão"; agora "corte seco na maior parte, suaves nas mudanças de bloco".
+2. **Motivo do "não avaliado"**: com o modelo de texto rodando, o item que ele não apontou
+   dizia "nenhum provedor disponível"; agora "o modelo de linguagem não apontou X neste
+   vídeo" (ou "falhou", se a leitura falhou).
+3. **Regras do modelo**: em categoria já medida (ritmo, transições, cor…), a medição vale e a
+   sugestão do modelo é descartada; frases copiadas da fala (entre aspas ou seis palavras
+   seguidas) são tiradas da regra; o pedido ao modelo proíbe citar o vídeo.
+4. **Grade de medição** 36×64 nos vídeos verticais (antes 64×36, imagem achatada).
+5. **Leitura visual** sem repetição: cada observação aparece uma vez.
+6. **Proporção legível**: 1276×720 aparece como "≈16:9", não "319:180".
+
+Testes: `analise-leitura.test.ts` (com os casos reais) e `referencias.test.ts`.
+
 ## Próximas etapas (não iniciadas)
 
 A confirmar com o usuário. Sugestão: validação em Windows real com vídeos reais.

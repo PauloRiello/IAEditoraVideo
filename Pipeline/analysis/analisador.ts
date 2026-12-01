@@ -105,8 +105,13 @@ const motivo = (erro instanceof Error ? erro.message : String(erro)).split(/\r?\
   avancar("interpretando a narrativa", 0.82);
   const sugeridas = await narrativaPorModelo(contexto.provedores, narrativa, resumo, limitacoes, modelosUsados,
     (f) => avancar(`interpretando a narrativa: ${Math.round(f * 100)}%`, 0.82 + 0.17 * f));
-  // Uma regra sugerida pelo modelo não substitui uma regra medida sobre o mesmo assunto.
-  for (const regra of sugeridas) if (!regras.some((r) => r.categoria === regra.categoria && r.chave === regra.chave)) regras.push(regra);
+  // Uma regra sugerida pelo modelo não substitui nem contradiz uma medição: em categoria já
+  // medida (ritmo, transições, cor...), vale a medida. Narrativa a medição só cobre em parte.
+  const medidas = new Set(regras.filter((r) => r.categoria !== "narrativa").map((r) => r.categoria));
+  for (const regra of sugeridas) {
+    if (medidas.has(regra.categoria)) continue;
+    if (!regras.some((r) => r.categoria === regra.categoria && r.chave === regra.chave)) regras.push(regra);
+  }
 
   const confiancaGeral = regras.length ? Math.round((regras.reduce((s, r) => s + r.confianca, 0) / regras.length) * 100) / 100 : 0;
   return {

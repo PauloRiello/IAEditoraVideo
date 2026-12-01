@@ -47,6 +47,21 @@ function mdc(a: number, b: number): number {
   return b === 0 ? a : mdc(b, a % b);
 }
 
+/** Proporções conhecidas, para nomear tamanhos quase exatos (1276×720 é "≈16:9", não "319:180"). */
+const PROPORCOES_CONHECIDAS: [number, number][] = [[16, 9], [9, 16], [4, 3], [3, 4], [1, 1], [4, 5], [5, 4], [3, 2], [2, 3], [2, 1], [21, 9]];
+
+/** Proporção legível: exata quando simples; senão a conhecida mais próxima (até 2%) com "≈"; senão decimal. */
+export function proporcaoLegivel(largura: number, altura: number): string {
+  if (!(largura > 0 && altura > 0)) return "?";
+  const d = mdc(largura, altura);
+  const [l, a] = [largura / d, altura / d];
+  if (l <= 32 && a <= 32) return `${l}:${a}`;
+  const razao = largura / altura;
+  const perto = PROPORCOES_CONHECIDAS.map(([x, y]) => ({ nome: `${x}:${y}`, erro: Math.abs(x / y - razao) / (x / y) })).sort((p, q) => p.erro - q.erro)[0];
+  if (perto.erro <= 0.02) return `≈${perto.nome}`;
+  return razao >= 1 ? `${arredondar(razao, 2)}:1` : `1:${arredondar(1 / razao, 2)}`;
+}
+
 export interface Sonda {
   tecnico: DadosTecnicos;
   formato: string;
@@ -72,7 +87,6 @@ export async function sondarCompleto(arquivo: string): Promise<Sonda> {
   if (!video?.width || !video.height) throw new Error(`O arquivo não tem faixa de vídeo: ${arquivo}`);
   const audio = dados.streams.find((s) => s.codec_type === "audio");
   const [numerador, denominador] = (video.avg_frame_rate ?? "0/1").split("/").map(Number);
-  const divisor = mdc(video.width, video.height);
   const taxa = (texto?: string) => {
     const [a, b] = (texto ?? "0/1").split("/").map(Number);
     return b ? a / b : 0;
@@ -85,7 +99,7 @@ export async function sondarCompleto(arquivo: string): Promise<Sonda> {
     largura: video.width,
     altura: video.height,
     fps: denominador ? Math.round((numerador / denominador) * 100) / 100 : 0,
-    proporcao: `${video.width / divisor}:${video.height / divisor}`,
+    proporcao: proporcaoLegivel(video.width, video.height),
     orientacao: video.width === video.height ? "quadrado" : video.width > video.height ? "horizontal" : "vertical",
     codecVideo: video.codec_name,
     codecAudio: audio?.codec_name ?? null,

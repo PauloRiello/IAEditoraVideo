@@ -163,6 +163,59 @@ function lerJson(texto: string): Record<string, unknown> | null {
 
 const texto = (valor: unknown): string | null => (typeof valor === "string" && valor.trim() ? valor.trim() : null);
 
+/** Sem acento, pontuação nem caixa: para comparar frases. */
+const normalizar = (t: string): string =>
+  t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * O modelo visual descreve quadro a quadro e repete a mesma frase ("Câmera fixa em plano
+ * médio." cinco vezes). Cada observação aparece uma vez, na ordem em que surgiu. Aceita
+ * também uma lista de frases.
+ */
+export function semRepeticoes(valor: unknown): string | null {
+  const partes = Array.isArray(valor) ? valor.filter((v): v is string => typeof v === "string") : typeof valor === "string" ? [valor] : [];
+  const vistas = new Set<string>();
+  const frases: string[] = [];
+  for (const parte of partes) {
+    for (const frase of parte.split(/(?<=[.!?;])\s+|\n+/)) {
+      const limpa = frase.trim();
+      const chave = normalizar(limpa);
+      if (!chave || vistas.has(chave)) continue;
+      vistas.add(chave);
+      frases.push(/[.!?;]$/.test(limpa) ? limpa : `${limpa}.`);
+    }
+  }
+  return frases.length ? frases.join(" ") : null;
+}
+
+const CITACAO = /(['"“‘])([^'"”’\n]{2,}?)(['"”’])/g;
+
+/**
+ * Tira de um texto de regra as frases que copiam a fala da referência: citação entre aspas
+ * que está na transcrição, ou seis palavras seguidas iguais às faladas. A regra ensina o
+ * princípio, não a frase do vídeo.
+ */
+export function semCopiaDaFala(textoDaRegra: string, falas: string[]): string {
+  const falado = ` ${falas.map(normalizar).join(" ")} `;
+  const palavrasFaladas = falado.trim().split(" ");
+  const sequencias = new Set<string>();
+  for (let i = 0; i + 6 <= palavrasFaladas.length; i += 1) sequencias.add(palavrasFaladas.slice(i, i + 6).join(" "));
+  // As citações são protegidas para que o "!" ou "?" dentro delas não corte a frase.
+  const citacoes: string[] = [];
+  const protegido = textoDaRegra.replace(CITACAO, (m) => `\u0000${citacoes.push(m) - 1}\u0000`);
+  const restaurar = (t: string) => t.replace(/\u0000(\d+)\u0000/g, (_, i: string) => citacoes[Number(i)]);
+  const copia = (frase: string): boolean => {
+    for (const m of frase.matchAll(CITACAO)) {
+      const citada = normalizar(m[2]);
+      if (citada.split(" ").length >= 2 && falado.includes(` ${citada} `)) return true;
+    }
+    const palavras = normalizar(frase).split(" ");
+    for (let i = 0; i + 6 <= palavras.length; i += 1) if (sequencias.has(palavras.slice(i, i + 6).join(" "))) return true;
+    return false;
+  };
+  return protegido.split(/(?<=[.!?;])\s+/).map(restaurar).filter((frase) => !copia(frase)).join(" ").trim();
+}
+
 export type LeituraVisual = Pick<AnaliseVisual, "enquadramentos" | "efeitos" | "tipografia" | "legendas" | "animacoes">;
 
 /** Enquadramento, efeitos, tipografia, legendas e animações: só um modelo visual consegue avaliar. */
@@ -194,13 +247,33 @@ export async function leituraVisualPorModelo(
     modelos.push(`${provedor.id}${provedor.modelo ? ` (${provedor.modelo})` : ""}: leitura visual`);
     const metodo = `modelo visual "${provedor.id}" sobre os quadros-chave`;
     const campo = (nome: string): Caracteristica<string> => {
-      const valor = texto(dados[nome]);
+      const valor = semRepeticoes(dados[nome]);
       return valor ? estimado(valor, metodo, 0.6) : naoAvaliado("o modelo visual não respondeu a este item");
     };
     return { enquadramentos: campo("enquadramentos"), efeitos: campo("efeitos"), tipografia: campo("tipografia"), legendas: campo("legendas"), animacoes: campo("animacoes") };
   } catch (erro) {
     limitacoes.push(`A leitura por modelo visual falhou (${erro instanceof Error ? erro.message : erro}); os itens visuais interpretativos ficaram sem avaliação.`);
     return vazio();
+  }
+}
+
+const NOMES_DOS_ITENS: Record<string, string> = {
+  hook: "gancho inicial", desenvolvimento: "desenvolvimento", progressao: "progressão", suspense: "suspense", humor: "humor",
+  emocao: "emoção", climax: "clímax", encerramento: "encerramento", cta: "chamada para ação",
+};
+
+/**
+ * Troca o motivo dos itens ainda "não avaliados" que culpavam a falta de modelo (o modelo de
+ * texto rodou, ou falhou): o relatório não pode dizer que falta um modelo que foi usado.
+ */
+function explicarAusencias(narrativa: AnaliseNarrativa, itens: readonly string[], motivo: (nome: string) => string): void {
+  const registro = narrativa as unknown as Record<string, Caracteristica<unknown>>;
+  for (const item of itens) {
+    const atual = registro[item];
+    if (atual?.base !== "nao-avaliado") continue;
+    if (atual.metodo !== SEM_MODELO_DE_TEXTO && !atual.metodo.startsWith("nenhuma chamada falada encontrada")) continue;
+    const base = motivo(NOMES_DOS_ITENS[item] ?? item);
+    registro[item] = naoAvaliado(item === "cta" ? `nenhuma chamada falada encontrada e ${base}` : base);
   }
 }
 
@@ -229,11 +302,13 @@ export async function narrativaPorModelo(
         `Dados do vídeo:\n${JSON.stringify(resumo)}\n\nResponda somente com JSON no formato ` +
         `{"narrativa": {${itens.map((i) => `"${i}": {"presente": true, "descricao": "...", "inicioSeg": 0}`).join(", ")}}, ` +
         `"regras": [{"categoria": "uma de: ${CATEGORIAS_EDICAO.join(", ")}", "chave": "identificador-curto", "valor": "faixa-curta", "descricao": "princípio aplicável a outros vídeos", "exemplo": "como aplicar"}]}. ` +
-        'Em "regras", descreva princípios reutilizáveis, nunca a cópia deste vídeo. Use "presente": false quando o elemento não existir.',
+        'Em "regras", descreva princípios reutilizáveis, nunca a cópia deste vídeo, e não cite frases ditas no vídeo. Use "presente": false quando o elemento não existir.',
     });
     const dados = lerJson(resposta);
     const lida = dados?.narrativa as Record<string, { presente?: boolean; descricao?: string; inicioSeg?: number }> | undefined;
     if (!lida) throw new Error("resposta sem JSON");
+    // O modelo rodou: o que ele não apontou fica "não avaliado" por isso, não por falta de modelo.
+    explicarAusencias(narrativa, itens, (nome) => `o modelo de linguagem não apontou ${nome} neste vídeo`);
     modelos.push(`${provedor.id}${provedor.modelo ? ` (${provedor.modelo})` : ""}: leitura narrativa`);
     const metodo = `modelo de linguagem "${provedor.id}" sobre as medições e a transcrição`;
     for (const item of itens) {
@@ -248,13 +323,16 @@ export async function narrativaPorModelo(
       narrativa[item] = estimado({ descricao, ...(typeof lido.inicioSeg === "number" ? { inicioSeg: lido.inicioSeg } : {}) }, metodo, 0.6);
     }
     const sugeridas = Array.isArray(dados?.regras) ? (dados.regras as Record<string, unknown>[]) : [];
+    const falas = Array.isArray(resumo.transcricao) ? (resumo.transcricao as { texto?: unknown }[]).map((s) => String(s.texto ?? "")) : [];
     return sugeridas.flatMap((r) => {
-      const categoria = texto(r.categoria), chave = texto(r.chave), valor = texto(r.valor), descricao = texto(r.descricao);
+      const categoria = texto(r.categoria), chave = texto(r.chave), valor = texto(r.valor);
+      const descricao = texto(r.descricao) && semCopiaDaFala(texto(r.descricao) as string, falas);
       if (!categoria || !chave || !valor || !descricao || !CATEGORIAS_EDICAO.includes(categoria as CategoriaEdicao)) return [];
-      return [{ categoria: categoria as CategoriaEdicao, chave, valor, descricao, exemplo: texto(r.exemplo) ?? "", base: "estimado" as const, confianca: 0.45 }];
+      return [{ categoria: categoria as CategoriaEdicao, chave, valor, descricao, exemplo: semCopiaDaFala(texto(r.exemplo) ?? "", falas), base: "estimado" as const, confianca: 0.45 }];
     });
   } catch (erro) {
     limitacoes.push(`A leitura narrativa por modelo de linguagem falhou (${erro instanceof Error ? erro.message : erro}).`);
+    explicarAusencias(narrativa, itens, () => "a leitura pelo modelo de linguagem falhou (veja Limitações)");
     return [];
   }
 }

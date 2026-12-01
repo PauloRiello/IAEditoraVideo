@@ -151,7 +151,7 @@ test("com provedores de IA: a leitura por modelo entra como estimada e não sobr
     id: "olho-local", nome: "Modelo visual", origem: "local", capacidades: ["visao"], modelo: "visao-teste", disponivel: async () => true,
     descreverImagens: async (p: PedidoImagens) => {
       pedidos.imagens = p.imagens;
-      return 'Claro! {"enquadramentos": "Planos abertos e médios", "efeitos": "Glitch nas trocas", "tipografia": "Fonte condensada em caixa alta", "legendas": "não observado", "animacoes": ""}';
+      return 'Claro! {"enquadramentos": "Planos abertos e médios. Planos abertos e médios. planos abertos e médios", "efeitos": "Glitch nas trocas", "tipografia": "Fonte condensada em caixa alta", "legendas": "não observado", "animacoes": ""}';
     },
   };
   const linguagem: ProvedorIA = {
@@ -167,6 +167,7 @@ test("com provedores de IA: a leitura por modelo entra como estimada e não sobr
         regras: [
           { categoria: "hooks", chave: "abertura", valor: "impacto-imediato", descricao: "Começar pela cena mais forte", exemplo: "Usar o melhor plano nos 2 s iniciais" },
           { categoria: "ritmo", chave: "cadencia-de-cortes", valor: "lento", descricao: "Contradiz a medição", exemplo: "" },
+          { categoria: "ritmo", chave: "cortes-frequentes", valor: "dinamico", descricao: "Use cortes frequentes para manter o ritmo dinâmico", exemplo: "" },
           { categoria: "culinaria", chave: "x", valor: "y", descricao: "Categoria inválida", exemplo: "" },
         ],
       });
@@ -176,7 +177,7 @@ test("com provedores de IA: a leitura por modelo entra como estimada e não sobr
   const quadros = path.join(pasta, "quadros");
   const r = await analisarReferencia(amostra("trailer"), { titulo: "T", perfil: perfil("fivem"), provedores, pastaDeQuadros: quadros });
 
-  assert.deepEqual([r.visual.enquadramentos.base, r.visual.enquadramentos.valor], ["estimado", "Planos abertos e médios"]);
+  assert.deepEqual([r.visual.enquadramentos.base, r.visual.enquadramentos.valor], ["estimado", "Planos abertos e médios."], "a mesma observação aparece uma vez");
   assert.match(r.visual.enquadramentos.metodo, /olho-local/);
   assert.equal(r.visual.animacoes.base, "nao-avaliado", "item que o modelo deixou em branco não é inventado");
   assert.equal(pedidos.imagens?.length, 8, "o modelo recebe 8 quadros-chave, não o vídeo inteiro");
@@ -191,6 +192,11 @@ test("com provedores de IA: a leitura por modelo entra como estimada e não sobr
   assert.equal(r.regras.find((x) => x.chave === "abertura")?.base, "estimado");
   assert.equal(r.perfilDeEstilo["ritmo/cadencia-de-cortes"], "rapido", "a regra medida prevalece sobre a sugerida pelo modelo");
   assert.ok(!r.regras.some((x) => (x.categoria as string) === "culinaria"));
+  assert.ok(!r.regras.some((x) => x.chave === "cortes-frequentes"), "sugestão do modelo em categoria já medida é descartada");
+  // O modelo de texto rodou: o que ele não apontou não pode culpar a falta de modelo.
+  assert.equal(r.narrativa.desenvolvimento.base, "nao-avaliado");
+  assert.equal(r.narrativa.desenvolvimento.metodo, "o modelo de linguagem não apontou desenvolvimento neste vídeo");
+  assert.doesNotMatch(JSON.stringify(r.narrativa), /nenhum provedor/);
   assert.equal(r.modelosUsados.length, 2);
   assert.equal(r.visual.ritmo.base, "observado");
 
@@ -199,6 +205,7 @@ test("com provedores de IA: a leitura por modelo entra como estimada e não sobr
   const comFalha = await analisarReferencia(amostra("barras"), { titulo: "T", perfil: perfil("geral"), provedores: quebrado, pastaDeQuadros: quadros });
   assert.equal(comFalha.visual.enquadramentos.base, "nao-avaliado");
   assert.equal(comFalha.limitacoes.filter((l) => l.includes("falhou")).length, 2);
+  assert.equal(comFalha.narrativa.emocao.metodo, "a leitura pelo modelo de linguagem falhou (veja Limitações)");
 });
 
 test("integração com a memória: importa da pasta Referências, grava relatórios e só promove o que se repete", async () => {

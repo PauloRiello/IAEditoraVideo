@@ -47,7 +47,11 @@ export function derivarRegras({ tecnico, visual, audio, narrativa }: Parcial): R
     regra({
       categoria: "transicoes", chave: "tipo-predominante", valor: predominante, confianca: visual.tiposDeTransicao.confianca * Math.min(1, 0.5 + totalDeTransicoes / 20),
       descricao: `Transições: ${tipos["corte-seco"]} cortes secos, ${tipos.gradual} graduais e ${tipos["fade-preto"]} fades por preto.`,
-      exemplo: predominante === "corte-seco" ? "Usar corte seco como padrão e reservar transições para mudanças de bloco." : "Usar dissoluções ou fades entre planos, com cortes secos como exceção.",
+      exemplo: {
+        "corte-seco": "Usar corte seco como padrão e reservar transições para mudanças de bloco.",
+        misto: "Usar corte seco na maior parte e transições suaves (dissolução ou fade) nas mudanças de bloco.",
+        gradual: "Usar dissoluções ou fades entre planos, com cortes secos como exceção.",
+      }[predominante],
     });
   }
 
